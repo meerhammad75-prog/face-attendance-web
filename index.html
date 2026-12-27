@@ -35,13 +35,7 @@
   <div id="msg"></div>
 
   <section class="card">
-    <h2>🔌 API Connection</h2>
-    <p class="muted">Paste your Colab website URL (the one printed by the Flask cell), then click Connect. Leave empty if this page is served by Flask itself.</p>
-    <div class="api">
-      <input id="apiBase" placeholder="https://xxxx-5000-xxxx.colab...  (no trailing slash)">
-      <button id="connectBtn">Connect</button>
-    </div>
-    <p class="muted" id="apiStatus">Not connected yet.</p>
+    <p class="muted" id="apiStatus">Connecting…</p>
     <input id="adminToken" type="password" placeholder="Admin token (only for register / edit / delete)">
   </section>
 
@@ -83,8 +77,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let API = localStorage.getItem("faceApiBase") || "";
-$("apiBase").value = API;
+let API = "https://face-recognition-attendance-production-f492ee06.up.railway.app";
 
 function showMsg(text, isError=false){
   const m = $("msg"); m.textContent = text; m.style.display = "block";
@@ -114,17 +107,12 @@ async function loadAll(){
       <td><button class="danger" onclick="deleteAttendance(${a.id})">Delete</button></td></tr>`).join("")
       : '<tr><td colspan="5" class="muted">No attendance records yet.</td></tr>';
     $("exportLink").href = API + "/api/export.csv";
-    $("apiStatus").textContent = "✅ Connected to " + (API || "this server");
+    $("apiStatus").textContent = "✅ Connected";
   }catch(e){
-    $("apiStatus").textContent = "❌ Could not connect. Check the URL and that the Flask cell is running.";
+    $("apiStatus").textContent = "❌ Could not connect to the server.";
     showMsg(e.message, true);
   }
 }
-$("connectBtn").onclick = () => {
-  API = $("apiBase").value.trim().replace(/\/+$/,"");
-  localStorage.setItem("faceApiBase", API);
-  loadAll();
-};
 async function submitForm(formId, path){
   const form = $(formId);
   try{
@@ -161,23 +149,33 @@ $("clearBtn").onclick = async () => {
 
 // Webcam capture
 let stream = null;
+function stopCam(){
+  if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  $("cam").srcObject = null; $("cam").style.display = "none";
+  $("snapBtn").style.display = "none";
+  $("camBtn").textContent = "📷 Use Webcam Instead";
+}
 $("camBtn").onclick = async () => {
+  if(stream){ stopCam(); return; }
   try{
     stream = await navigator.mediaDevices.getUserMedia({video:true});
     $("cam").srcObject = stream; $("cam").style.display = "block";
     $("snapBtn").style.display = "block";
+    $("camBtn").textContent = "⏹ Turn Camera Off";
   }catch(e){ showMsg("Camera access denied or unavailable.", true); }
 };
 $("snapBtn").onclick = () => {
   const v = $("cam"), c = document.createElement("canvas");
   c.width = v.videoWidth; c.height = v.videoHeight;
   c.getContext("2d").drawImage(v, 0, 0);
+  stopCam();
   c.toBlob(async blob => {
     const fd = new FormData(); fd.append("photo", blob, "webcam.jpg");
     try{ showMsg((await api("/api/attend",{method:"POST",body:fd})).message); loadAll(); }
     catch(e){ showMsg(e.message, true); }
   }, "image/jpeg");
 };
+window.addEventListener("pagehide", stopCam);
 loadAll();
 </script>
 </body>
